@@ -63,6 +63,14 @@ instala o actualiza la extensión local `inexo.mcpb`. después, sube `inexo-plug
 - `/inexo demo` genera un dossier con agentes simulados.
 - `/inexo prepara una guía de DNS con solo Codex` prepara un dossier real y espera la autorización. Claude propone herramientas de la sesión y, cuando puede buscar en la web, recomienda opciones externas con fuentes y requisitos. las herramientas externas se instalan por separado.
 
+## comando /inexo en Claude Code
+
+si usas la pestaña **Code** de Claude Desktop o Claude Code en terminal, ejecuta
+`./install-claude-code.sh` desde el repositorio. instala la Skill personal y registra el MCP
+para todas tus carpetas de trabajo. si Code ya puede usar el conector inexo, ejecuta `./install-claude-code.sh --skill-only` para añadir únicamente el comando. abre una sesión nueva, selecciona una carpeta y escribe
+`/inexo`. el plugin de la sección anterior sirve para el chat normal de Claude.
+la Skill también está en `.claude/skills` para quienes abran este repositorio.
+
 ## panel de inexo
 
 pide en Claude «abre inexo con team_panel» o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
