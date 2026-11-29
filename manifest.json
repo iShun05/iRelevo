@@ -1,9 +1,9 @@
 {
   "manifest_version": "0.3",
   "name": "claude-team",
-  "display_name": "iRelevo",
-  "version": "0.2.0",
-  "description": "Reparte tareas entre proveedores con un dossier previo y autorización en macOS.",
+  "display_name": "iAgentRelay",
+  "version": "0.2.1",
+  "description": "Split work across AI agents, approve the plan, and hand off tasks when an agent is unavailable.",
   "author": {"name": "iShun05"},
   "server": {
     "type": "binary",

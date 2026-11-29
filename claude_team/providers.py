@@ -98,8 +98,8 @@ def codex_catalog(binary):
             try:
                 result = {}
                 deadline = time.monotonic() + 8
-                send("initialize", {"clientInfo": {"name": "claude-team", "title": "Claude Team",
-                                                   "version": "0.2.0"},
+                send("initialize", {"clientInfo": {"name": "claude-team", "title": "iAgentRelay",
+                                                   "version": "0.2.1"},
                                     "capabilities": {"experimentalApi": True}}, 0)
                 methods = {1: "account", 2: "models", 3: "limits"}
                 while len(result) < len(methods):

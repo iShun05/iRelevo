@@ -1,10 +1,12 @@
-# iRelevo
+# iAgentRelay
+
+> Split the work. Keep it moving.
 
 extensión local de Claude Desktop para preparar, aprobar, ejecutar y retomar un reparto de trabajo entre varias IAs.
 
 ## instalación
 
-1. abre el archivo `iRelevo.mcpb` e instala la extensión en Claude Desktop. requiere macOS y Python 3.
+1. abre el archivo `iAgentRelay.mcpb` e instala la extensión en Claude Desktop. requiere macOS y Python 3.
 2. conecta tus cuentas en las CLI. usa `claude auth login`, `codex login` y `agy` según los proveedores que quieras utilizar. la sesión de Claude Desktop y la de Claude Code pueden ser distintas.
 3. comprueba la conexión con `python3 server.py status` o pide a Claude que llame a `team_status`.
 4. para una prueba inicial, escribe «usa team_demo y enséñame el dossier de prueba». autorízalo desde el Mac y después pide el resultado con team_progress. la simulación no contacta con los proveedores.
