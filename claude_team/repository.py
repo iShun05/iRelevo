@@ -78,14 +78,14 @@ def stage(project, identifier, task, files, response, dependencies):
         return str(result.get("summary", "")), {"changes": {}, "context_changes": inherited, "checks": [],
                                                  "commits": sources}
     folder = Path(project["worktrees"]) / identifier / task
-    branch = f"iagentrelay/{identifier}/{task}"
+    branch = f"inexo/{identifier}/{task}"
     if folder.exists():
         raise RuntimeError("Ya existe la rama de esta subtarea. Puedes inspeccionarla desde el panel.")
     folder.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     git(project["path"], "worktree", "add", "-b", branch, str(folder), project["base"])
     try:
         for commit in sources:
-            git(folder, "-c", "user.name=iAgentRelay", "-c", "user.email=iagentrelay@localhost", "cherry-pick", commit)
+            git(folder, "-c", "user.name=inexo", "-c", "user.email=inexo@localhost", "cherry-pick", commit)
         for name, content in changes.items():
             target = folder / name
             if not target.resolve().is_relative_to(folder.resolve()):
@@ -97,8 +97,8 @@ def stage(project, identifier, task, files, response, dependencies):
         diff = git(folder, "diff", "--cached", "--no-ext-diff", "--no-textconv")
         if not diff:
             return str(result.get("summary", "")), {"changes": {}, "context_changes": inherited, "checks": ["git diff --cached --check"], "branch": branch, "commits": sources}
-        git(folder, "-c", "user.name=iAgentRelay", "-c", "user.email=iagentrelay@localhost",
-            "commit", "-m", f"iAgentRelay: {task}")
+        git(folder, "-c", "user.name=inexo", "-c", "user.email=inexo@localhost",
+            "commit", "-m", f"inexo: {task}")
         commit = git(folder, "rev-parse", "HEAD")
     except Exception:
         git(project["path"], "worktree", "remove", "--force", str(folder), check=False)

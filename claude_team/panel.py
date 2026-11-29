@@ -146,7 +146,7 @@ def handler(team, token):
             auth = self.headers.get("Authorization", "")
             if not secrets.compare_digest(auth, "Bearer " + token) or (
                     write and self.headers.get("Origin") != "http://" + host):
-                self.reply(403, {"error": "Vuelve a abrir el panel desde iAgentRelay."})
+                self.reply(403, {"error": "Vuelve a abrir el panel desde inexo."})
                 return
             self.server.last_use = time.monotonic()
             try:

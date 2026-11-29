@@ -159,6 +159,18 @@ def render_dossier(plan):
                       "archivos autorizados · " + ", ".join(map(markdown, plan["project"]["files"]))])
     for note in plan.get("notes", []):
         lines.extend(["", markdown(note)])
+    for status, heading in (("available", "Herramientas disponibles propuestas"),
+                            ("recommended", "Herramientas que podrías añadir")):
+        items = [tool for tool in plan.get("tooling", []) if tool["status"] == status]
+        if not items:
+            continue
+        lines.extend(["", f"### {heading}", ""])
+        for item in items:
+            what = f"- **{markdown(item['name'])}** · {markdown(item['purpose'], 450)}"
+            what += f" · {markdown(item['source'])}" if item.get("source") else ""
+            what += f" · {markdown(item['requirements'], 350)}" if item.get("requirements") else ""
+            what += f" · <{item['url']}>" if item.get("url") else ""
+            lines.append(what)
     if plan.get("error"):
         lines.extend(["", f"**Motivo de la pausa.** {markdown(plan['error'], 300)}"])
     for task in tasks:

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+from urllib.parse import urlsplit
 
 from . import product, providers, repository
 from .presentation import approval_summary, render_dossier
@@ -54,10 +55,38 @@ def load(identifier):
     return json.loads(path_for(identifier).read_text())
 
 
+def normalize_tooling(tooling):
+    if not isinstance(tooling, list) or len(tooling) > 12:
+        raise ValueError("Incluye como máximo 12 herramientas.")
+    entries = []
+    for entry in tooling:
+        status = entry["status"]
+        if status not in {"available", "recommended"}:
+            raise ValueError("Estado de herramienta inválido.")
+        item = {"status": status}
+        for key, size in (("name", 100), ("purpose", 450), ("source", 120), ("requirements", 350)):
+            value = entry.get(key, "").strip()
+            if key in {"name", "purpose"} and not value:
+                raise ValueError("Cada herramienta requiere un nombre y un propósito.")
+            item[key] = value[:size]
+        url = entry.get("url", "").strip()
+        if url:
+            parsed = urlsplit(url)
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or len(url) > 800 or any(char.isspace() or char in "<>" for char in url)):
+                raise ValueError("Usa un enlace HTTPS público para la herramienta.")
+            item["url"] = url
+        if status == "recommended" and not item.get("url"):
+            raise ValueError("Una recomendación externa necesita una fuente HTTPS.")
+        entries.append(item)
+    return entries
+
+
 def make_plan(goal, tasks, selected_providers=None, demonstration=False, failover=True,
-              profile=None, max_tokens=None, repo_path=None, repo_files=None):
+              profile=None, max_tokens=None, repo_path=None, repo_files=None, tooling=None):
     if not goal.strip() or not 1 <= len(tasks) <= 12:
         raise ValueError("Especifica un objetivo y entre 1 y 12 tareas.")
+    tooling = normalize_tooling(tooling if tooling is not None else [])
     prefs = product.preferences(ROOT)
     profile = profile or prefs["default"]
     if profile not in prefs["profiles"]:
@@ -139,7 +168,7 @@ def make_plan(goal, tasks, selected_providers=None, demonstration=False, failove
     plan = {"id": str(uuid.uuid4()), "goal": goal, "status": "awaiting_approval",
             "inventory": inventory, "estimated_tokens": total, "tasks": list(planned.values()),
             "profile": profile, "max_tokens": None if demonstration else max_tokens, "notes": notes,
-            "project": project, "created_at": time.time(),
+            "project": project, "created_at": time.time(), "tooling": tooling,
             "estimate_note": "Rango heurístico; excluye turnos de Claude Desktop y contexto dinámico.",
             "demonstration": demonstration, "provider_config": {name: config[name] for name in authorized_providers}}
     save(plan)
@@ -161,7 +190,7 @@ def simulate_adapter(name, settings, model, prompt, timeout):
 
 
 def make_demo():
-    return make_plan("Prueba local de iAgentRelay", [
+    return make_plan("Prueba local de inexo", [
         {"id": "resumen", "level": "basic", "prompt": "Preparar un resumen de ejemplo."},
         {"id": "revision", "level": "basic", "prompt": "Preparar una revisión de ejemplo."},
         {"id": "cierre", "level": "basic", "prompt": "Combinar ambos resultados.",
@@ -360,7 +389,7 @@ def native_approval(identifier):
     if plan.get("demonstration"):
         summary = "PRUEBA LOCAL · sin cuentas de IA\n\n" + summary
     script = """on run argv
-    display dialog (item 1 of argv) with title "iAgentRelay" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
+    display dialog (item 1 of argv) with title "inexo" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
     end run"""
     result = subprocess.run(["/usr/bin/osascript", "-e", script, summary],
                             capture_output=True, text=True, timeout=45)
@@ -375,6 +404,11 @@ TASK = {"type": "object", "required": ["id", "prompt", "level"], "properties": {
     "level": {"enum": list(providers.LEVELS)},
     "depends_on": {"type": "array", "items": {"type": "string"}}}}
 ID = {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}
+TOOLING = {"type": "array", "maxItems": 12, "items": {"type": "object",
+    "required": ["name", "purpose", "status"], "properties": {
+        "name": {"type": "string"}, "purpose": {"type": "string"}, "source": {"type": "string"},
+        "requirements": {"type": "string"}, "url": {"type": "string"},
+        "status": {"enum": ["available", "recommended"]}}}}
 TOOLS = {
     "team_demo": ("Genera un dossier de prueba local sin llamar a proveedores reales.", {}, make_demo),
     "team_status": ("Consulta proveedores, modelos y cuotas", {}, lambda: statuses(configuration())),
@@ -383,10 +417,10 @@ TOOLS = {
                       "goal": {"type": "string"}, "tasks": {"type": "array", "items": TASK},
                       "selected_providers": {"type": "array", "items": {"type": "string"}},
                       "failover": {"type": "boolean", "default": True},
-                      "profile": {"type": "string"}, "max_tokens": {"type": "integer"},
+                      "profile": {"type": "string"}, "max_tokens": {"type": "integer"}, "tooling": TOOLING,
                       "repo_path": {"type": "string"}, "repo_files": {"type": "array", "items": {"type": "string"}}}}, make_plan),
     "team_approve": ("Abre la confirmación nativa en el Mac para autorizar o reanudar.", ID, native_approval),
-    "team_panel": ("Abre el panel local de iAgentRelay en el navegador.", {}, lambda: open_panel()),
+    "team_panel": ("Abre el panel local de inexo en el navegador.", {}, lambda: open_panel()),
     "team_progress": ("Consulta el estado, las subtareas y los resultados.", ID, lambda id: public(load(id))),
 }
 
@@ -402,7 +436,7 @@ def mcp():
             if method == "initialize":
                 result = {"protocolVersion": request["params"]["protocolVersion"],
                           "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "claude-team", "version": "0.3.0"}}
+                          "serverInfo": {"name": "claude-team", "version": "0.3.1"}}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":

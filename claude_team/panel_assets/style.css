@@ -68,3 +68,11 @@ th { color: var(--muted); }
 }
 @media (max-width: 460px) { #summary { grid-template-columns: 1fr; gap: 0; } header { flex-wrap: wrap; } }
 .list button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.guide { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; counter-reset: steps; }
+.guide li { counter-increment: steps; position: relative; padding-left: 38px; }
+.guide li::before { content: counter(steps); position: absolute; left: 0; top: 0; width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; background: #302843; color: var(--accent); font-size: 12px; }
+.guide strong { font-size: 14px; }
+.guide p { margin-top: 3px; }
+.next-step { border-left: 3px solid var(--accent); padding: 8px 12px; background: #242031; border-radius: 0 7px 7px 0; }
+.card a { color: var(--accent); font-size: 13px; }
+details label { margin-top: 9px; }

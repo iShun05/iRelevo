@@ -12,7 +12,7 @@ const labels = {
   failed: "Falló", skipped: "Omitido", done: "Completado", basic: "Básico", standard: "Estándar", critical: "Exigente"
 };
 const titles = {
-  dashboard: ["Actividad", "Dossiers, relevos y resultados de tus agentes."],
+  dashboard: ["Actividad", "Prepara un plan, revísalo y decide cuándo arrancar."],
   accounts: ["Cuentas", "Activa proveedores, configura modelos y consulta el estado de sus cuotas."],
   profiles: ["Perfiles", "Guarda una combinación de proveedores, presupuesto y revisión."],
   history: ["Historial", "Compara lo que tardó cada modelo y qué resultados aceptaste."]
@@ -105,6 +105,22 @@ function render(plan) {
   const screens = {dashboard: () => dashboard(plan), accounts, profiles, history: historyView};
   $("content").replaceChildren(screens[view]());
 }
+function quickStart() {
+  const card = section("Tu primera tarea");
+  card.append(el("p", "Puedes probar el flujo sin conectar ninguna IA."));
+  const steps = el("ol", null, "guide");
+  for (const [title, description] of [
+    ["Pide una tarea", "En Claude Desktop, escribe /inexo y añade lo que quieres hacer."],
+    ["Revisa la propuesta", "Mira el reparto entre IAs, los pasos y las herramientas sugeridas."],
+    ["Da el visto bueno", "Autoriza cuando estés conforme. El avance y los resultados aparecerán aquí."]
+  ]) {
+    const step = el("li");
+    step.append(el("strong", title), el("p", description));
+    steps.append(step);
+  }
+  card.append(steps);
+  return card;
+}
 function dashboard(plan) {
   const oldDetails = new Set([...document.querySelectorAll("details[open] summary")].map(n => n.textContent));
   for (const [label, value] of [
@@ -126,8 +142,7 @@ function dashboard(plan) {
     list.append(button);
   }
   if (!state.plans.length) list.append(el("p", "Todavía no hay dossiers."));
-  const pane = plan ? dossier(plan) : section("Tu primer dossier");
-  if (!plan) pane.append(el("p", "Abre una prueba con simuladores o pídele a Claude que use iAgentRelay con una tarea real."));
+  const pane = plan ? dossier(plan) : quickStart();
   for (const item of pane.querySelectorAll("details")) item.open = oldDetails.has(item.firstChild.textContent);
   layout.append(list, pane);
   return layout;
@@ -153,13 +168,40 @@ function dossier(plan) {
   if (plan.project) pane.append(el("p", "Repositorio · " + plan.project.path + " · " + plan.project.branch),
     details("Archivos autorizados", plan.project.files.join("\n")));
   if (plan.error) pane.append(el("p", plan.error));
+  if (plan.status === "awaiting_approval") {
+    pane.append(el("p", "Todo está listo para revisión. Las IAs empiezan cuando autorices.", "next-step"));
+  }
+  const taskCount = plan.tasks.filter(task => task.status === "done").length;
+  pane.append(el("h2", "Cómo se hará"), el("small", taskCount + " de " + plan.tasks.length + " subtareas completadas"));
   for (const note of plan.notes || []) pane.append(el("p", note));
+  for (const [status, label] of [["available", "Herramientas que ya puedes usar"], ["recommended", "Herramientas opcionales para añadir"]]) {
+    const tools = (plan.tooling || []).filter(tool => tool.status === status);
+    if (!tools.length) continue;
+    const group = section(label);
+    group.append(el("p", status === "available" ? "Estas herramientas se detectaron en la sesión de Claude."
+      : "Consulta qué aportan y qué necesitan antes de decidir si quieres añadirlas."));
+    for (const tool of tools) {
+      const info = el("div", null, "stack");
+      info.append(el("h3", tool.name), el("p", tool.purpose));
+      if (tool.source) info.append(el("small", tool.source));
+      if (tool.requirements) info.append(el("small", tool.requirements));
+      if (tool.url?.startsWith("https://")) {
+        const link = el("a", "Consultar fuente");
+        link.href = tool.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        info.append(link);
+      }
+      group.append(info);
+    }
+    pane.append(group);
+  }
   for (const task of plan.tasks) pane.append(taskCard(plan, task));
   if (["paused", "awaiting_approval"].includes(plan.status)) {
     const bar = el("div", null, "row");
     const cap = input(plan.max_tokens ?? "", "number");
     cap.min = 1;
-    if (!plan.demonstration && plan.max_tokens) bar.append(field("Presupuesto autorizado", cap));
+    if (!plan.demonstration && plan.max_tokens) bar.append(field("Límite estimado de tokens", cap));
     bar.append(action(plan.status === "paused" ? "Autorizar reanudación" : "Autorizar ejecución", async () => {
       const amount = cap.value ? Number(cap.value) : undefined;
       const prompt = plan.demonstration ? "¿Ejecutar las subtareas de la demo local?"
@@ -231,6 +273,7 @@ function accounts() {
     inventory = await api("/api/status");
     render(null);
   }));
+  layout.append(el("p", "Activa las cuentas que quieras usar. Si alguna necesita iniciar sesión, copia su comando de conexión."));
   const grid = el("div", null, "grid");
   for (const [name, entry] of Object.entries(state.settings)) {
     const card = section(name);
@@ -247,12 +290,15 @@ function accounts() {
     enabled.checked = entry.enabled;
     card.append(field("Proveedor activo", enabled, true));
     const fields = {};
+    const advanced = el("details", null, "stack");
+    advanced.append(el("summary", "Elegir modelos por nivel"));
     for (const level of ["basic", "standard", "critical"]) {
       const control = input(entry.models[level] || "");
       control.placeholder = status?.models?.[level] || "Detección automática";
       fields[level] = control;
-      card.append(field(labels[level], control));
+      advanced.append(field(labels[level], control));
     }
+    card.append(advanced);
     const commands = {claude: "claude auth login", codex: "codex login", antigravity: "agy"};
     if (commands[name]) {
       card.append(el("small", "Conexión en terminal · " + commands[name]),
@@ -370,7 +416,7 @@ $("demo").onclick = async () => {
     const plan = await api("/api/demo", {});
     selected = plan.id;
     view = "dashboard";
-    notice("Demo preparada. Revisa el dossier y autorízalo cuando quieras.");
+    notice("Prueba lista. Pulsa Autorizar ejecución para ver cómo trabajan los dos agentes simulados.");
     await refresh(true);
   } catch (error) { notice(error.message, true); }
   finally { $("demo").disabled = false; }
