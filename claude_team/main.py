@@ -11,7 +11,7 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
-from . import product, providers, repository
+from . import embedded, product, providers, repository, usage
 from .presentation import approval_summary, render_dossier
 
 
@@ -31,7 +31,7 @@ def statuses(config):
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         futures = [pool.submit(providers.inspect_adapter, name, settings)
                    for name, settings in active.items()]
-        return [future.result() for future in futures] + [
+        return [usage.annotate(ROOT, future.result()) for future in futures] + [
             {"provider": name, "enabled": False, "available": False, "status": "desactivado"}
             for name in config if name not in active
         ]
@@ -420,9 +420,37 @@ TOOLS = {
                       "profile": {"type": "string"}, "max_tokens": {"type": "integer"}, "tooling": TOOLING,
                       "repo_path": {"type": "string"}, "repo_files": {"type": "array", "items": {"type": "string"}}}}, make_plan),
     "team_approve": ("Abre la confirmación nativa en el Mac para autorizar o reanudar.", ID, native_approval),
-    "team_panel": ("Abre el panel local de inexo en el navegador.", {}, lambda: open_panel()),
+    "team_panel": ("Muestra el panel de inexo dentro de Claude o sus datos en el chat.", {}, lambda: panel_data()),
+    "team_panel_browser": ("Abre el panel completo de inexo en el navegador cuando se solicita.", {}, lambda: open_panel()),
+    "team_panel_refresh": ("Actualiza el panel de inexo.", {"type": "object", "properties": {
+        "accounts": {"type": "boolean"}}}, lambda accounts=True: panel_data(accounts)),
+    "team_panel_detail": ("Lee un dossier desde el panel.", ID, lambda id: public(load(id))),
+    "team_panel_demo": ("Prepara una prueba local desde el panel.", {}, make_demo),
+    "team_panel_approve": ("Abre la autorización nativa desde el panel.", ID, lambda id: native_approval(id)),
+    "team_panel_quota": ("Registra una lectura manual en el panel.", {"type": "object",
+        "required": ["provider", "bucket", "used_percent", "resets_at_epoch"], "properties": {
+        "provider": {"enum": ["claude", "antigravity"]}, "bucket": {"type": "string"},
+        "used_percent": {"type": "number"}, "resets_at_epoch": {"type": "number"}}},
+        lambda provider, **window: usage.record(ROOT, provider, [window])),
     "team_progress": ("Consulta el estado, las subtareas y los resultados.", ID, lambda id: public(load(id))),
 }
+
+
+def panel_data(accounts=True):
+    return embedded.data(sys.modules[__name__], accounts)
+
+
+PANEL_ACTIONS = {"team_panel_refresh", "team_panel_detail", "team_panel_demo",
+                 "team_panel_approve", "team_panel_quota"}
+
+
+def list_tool(name, description, schema):
+    payload = {"name": name, "description": description, "inputSchema": schema or {"type": "object"}}
+    if name == "team_panel":
+        payload["_meta"] = {"ui": {"resourceUri": embedded.URI}, "ui/resourceUri": embedded.URI}
+    elif name in PANEL_ACTIONS:
+        payload["_meta"] = {"ui": {"visibility": ["app"]}}
+    return payload
 
 
 def mcp():
@@ -435,14 +463,17 @@ def mcp():
             method = request["method"]
             if method == "initialize":
                 result = {"protocolVersion": request["params"]["protocolVersion"],
-                          "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "claude-team", "version": "0.3.1"}}
+                          "capabilities": {"tools": {}, "resources": {}},
+                          "serverInfo": {"name": "claude-team", "version": "0.3.2"}}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {"tools": [{"name": name, "description": description,
-                                     "inputSchema": schema or {"type": "object"}}
+                result = {"tools": [list_tool(name, description, schema)
                                     for name, (description, schema, _) in TOOLS.items()]}
+            elif method == "resources/list":
+                result = {"resources": [{"uri": embedded.URI, "name": "Panel de inexo", "mimeType": embedded.MIME}]}
+            elif method == "resources/read" and request["params"]["uri"] == embedded.URI:
+                result = {"contents": [embedded.resource()]}
             elif method == "tools/call":
                 name = request["params"]["name"]
                 function = TOOLS[name][2]
@@ -454,6 +485,10 @@ def mcp():
                         heading = "## práctica local sin consumo de proveedores\n\n" if data.get("demonstration") else ""
                         blocks.insert(0, {"type": "text", "text": heading + render_dossier(data)})
                     result = {"content": blocks}
+                    if name == "team_panel" or name in PANEL_ACTIONS:
+                        result["structuredContent"] = data
+                    if name == "team_panel":
+                        result["content"] = [{"type": "text", "text": embedded.fallback(data)}]
                 except Exception as exc:
                     result = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
             else:
@@ -474,7 +509,7 @@ def open_panel():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["mcp", "status", "approve", "progress", "worker", "panel"])
+    parser.add_argument("command", choices=["mcp", "status", "approve", "progress", "worker", "panel", "quota-capture"])
     parser.add_argument("id", nargs="?")
     parser.add_argument("ticket", nargs="?", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -483,6 +518,10 @@ def main():
     elif args.command == "panel":
         from .panel import serve
         serve()
+    elif args.command == "quota-capture":
+        payload = json.load(sys.stdin)
+        usage.capture_claude(ROOT, payload)
+        print("inexo")
     elif args.command == "status":
         print(json.dumps(statuses(configuration()), ensure_ascii=False, indent=2))
     elif not args.id:

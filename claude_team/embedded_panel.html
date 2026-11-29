@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>inexo</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,sans-serif;--accent:#7652b2;--surface:light-dark(#f6f4fc,#24212f);--line:light-dark(#ded7ec,#454050);--muted:light-dark(#625c6b,#c0b7cf)}
+*{box-sizing:border-box}body{margin:0;padding:16px;color:CanvasText;display:grid;gap:14px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:24px;letter-spacing:-.05em}h2{font-size:15px;margin-bottom:9px}h3{font-size:13px}p,small{font-size:12px;line-height:1.45;color:var(--muted)}button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:Canvas;border-radius:8px;padding:7px 10px;font-size:12px}button{cursor:pointer}button:focus-visible{outline:2px solid var(--accent)}button:disabled{opacity:.6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px;display:grid;gap:7px;min-width:0}.badge{font-size:11px;padding:3px 7px;background:light-dark(#eae2ff,#3c3150);border-radius:30px}progress{width:100%;height:7px;accent-color:#a687db}ul{padding-left:19px;margin:0}li{margin:4px 0}details{font-size:12px}summary{cursor:pointer}label{display:grid;gap:4px;font-size:12px}form{display:grid;gap:8px}#message:empty{display:none}
+</style>
+<header><div><h1>inexo</h1><p>cuotas y progreso en Claude.</p></div><div class="row"><button id="refresh">Actualizar</button><button id="demo">Preparar demo</button></div></header>
+<p id="message" role="status">cargando cuentas y planes…</p>
+<section><h2>Cuentas y cuotas</h2><div class="grid" id="accounts"></div></section>
+<section><h2>Planes recientes</h2><div class="grid" id="plans"></div><div id="detail"></div></section>
+<details><summary>Registrar una cuota de Claude o Antigravity</summary>
+<form id="quota">
+<label>Cuenta<select name="provider"><option value="claude">Claude</option><option value="antigravity">Antigravity</option></select></label>
+<label>Ventana, por ejemplo «5 horas»<input name="bucket" required maxlength="80"></label>
+<label>Porcentaje usado<input name="percent" type="number" required min="0" max="100" step="any"></label>
+<label>Fecha y hora de reinicio<input name="reset" type="datetime-local" required></label>
+<button>Guardar lectura</button>
+</form></details>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; };
+const statuses = {awaiting_approval:"Por aprobar",approved:"En cola",running:"En marcha",paused:"Pausado",done:"Completado",failed:"Falló",pending:"Pendiente",budget_wait:"Espera presupuesto"};
+const labels = {claude:"Claude",codex:"Codex",antigravity:"Antigravity"};
+const callbacks = new Map();
+let requestId = 0, toolName, accounts = [], selected = null;
+function send(msg){window.parent.postMessage({jsonrpc:"2.0",...msg},"*");}
+function request(method,params) {
+  const id=++requestId;
+  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{callbacks.delete(id);reject(new Error("Claude no respondió a tiempo."));},55000);callbacks.set(id,[resolve,reject,timer]);send({id,method,params});});
+}
+function message(text){$("message").textContent=text;}
+function action(label,callback){
+  const button=el("button",label);
+  button.onclick=async()=>{button.disabled=true;try{await callback();}catch(e){message(e.message);}finally{button.disabled=false;}};
+  return button;
+}
+function resultData(result){
+  if(result.isError) throw new Error(result.content?.[0]?.text || "Error en inexo.");
+  return result.structuredContent || JSON.parse(result.content.find(item => item.type==="text").text);
+}
+function calledName(name){
+  if (!toolName || !toolName.endsWith("team_panel")) return name;
+  return toolName.slice(0,-"team_panel".length)+name;
+}
+async function call(name,args={}){
+  try{return resultData(await request("tools/call",{name,arguments:args}));}
+  catch(error){if(calledName(name)===name||!/unknown tool|not found|unrecognized/i.test(error.message))throw error;
+  return resultData(await request("tools/call",{name:calledName(name),arguments:args}));}
+}
+function render(data){
+  if(data.accounts?.length) accounts=data.accounts;
+  $("accounts").replaceChildren();
+  for(const row of accounts){
+    const card=el("article",null,"card");
+    const title=el("div",null,"row");
+    title.append(el("h3",labels[row.provider]||row.provider),el("span",row.status,"badge"));
+    card.append(title);
+    for(const window of row.quota||[]){
+      const bar=el("progress");bar.max=100;bar.value=window.used_percent;
+      bar.setAttribute("aria-label",window.bucket);
+      const reset=window.resets_at_epoch? " · reinicio "+new Date(window.resets_at_epoch*1000).toLocaleString("es-ES"):"";
+      card.append(el("small",window.bucket+" · "+window.used_percent+" % usado"+reset),bar);
+    }
+    if(row.quota?.length){
+      const recorded=row.quota_recorded_at_epoch?" · leída "+new Date(row.quota_recorded_at_epoch*1000).toLocaleString("es-ES"):"";
+      card.append(el("small",row.quota_source+recorded));
+    }else if(row.quota_hint)card.append(el("small",row.quota_hint));
+    $("accounts").append(card);
+  }
+  $("plans").replaceChildren();
+  for(const plan of data.plans||[]){
+    const card=el("article",null,"card");
+    card.append(el("h3",plan.goal),el("small",statuses[plan.status]||plan.status));
+    card.append(action("Ver plan",async()=>{selected=plan.id;await detail();}));
+    $("plans").append(card);
+  }
+  if(!data.plans?.length)$("plans").append(el("p","Prepara una demo o pide una tarea con /inexo."));
+  message("");
+}
+async function detail(){
+  const plan=await call("team_panel_detail",{id:selected});
+  const card=el("article",null,"card");
+  card.append(el("h3",plan.goal),el("small",statuses[plan.status]||plan.status));
+  for(const item of plan.tasks){
+    card.append(el("p",item.id+" · "+item.provider+" / "+item.model+" · "+(statuses[item.status]||item.status)));
+    if(item.error)card.append(el("small",item.error));
+    if(item.result){const d=el("details");d.append(el("summary","Ver resultado de "+item.id),el("p",item.result));card.append(d);}
+  }
+  if(plan.error)card.append(el("p",plan.error));
+  if(["awaiting_approval","paused"].includes(plan.status)){
+    card.append(action("Abrir autorización en el Mac",async()=>{await call("team_panel_approve",{id:plan.id});await detail();}));
+  }
+  $("detail").replaceChildren(card);
+}
+window.addEventListener("message",event=>{
+  if(event.source!==window.parent)return;
+  const msg=event.data;
+  if(!msg||msg.jsonrpc!=="2.0")return;
+  if(msg.id!==undefined&&callbacks.has(msg.id)){const [resolve,reject,timer]=callbacks.get(msg.id);clearTimeout(timer);callbacks.delete(msg.id);if(msg.error)reject(new Error(msg.error.message));else resolve(msg.result);return;}
+  if(msg.method==="ui/notifications/tool-result"){
+    try{render(resultData(msg.params));}catch(e){message(e.message);}
+  }
+});
+(async()=>{try{
+  const host=await request("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"inexo",version:"0.3.2"},appCapabilities:{}});
+  toolName=host.hostContext?.toolInfo?.tool?.name;
+  send({method:"ui/notifications/initialized",params:{}});
+  if(typeof ResizeObserver!=="undefined")new ResizeObserver(() => send({method:"ui/notifications/size-changed",params:{height:Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
+}catch(e){message(e.message);}})();
+$("refresh").onclick=async()=>{try{message("consultando cuotas…");render(await call("team_panel_refresh"));if(selected)await detail();}catch(e){message(e.message);}};
+$("demo").onclick=async()=>{try{const plan=await call("team_panel_demo");render(await call("team_panel_refresh",{accounts:false}));selected=plan.id;await detail();}catch(e){message(e.message);}};
+$("quota").onsubmit=async event=>{event.preventDefault();const form=new FormData(event.target);try{await call("team_panel_quota",{provider:form.get("provider"),bucket:form.get("bucket"),used_percent:Number(form.get("percent")),resets_at_epoch:new Date(form.get("reset")).getTime()/1000});render(await call("team_panel_refresh"));message("lectura guardada.");}catch(e){message(e.message);}};
+</script>
+</html>

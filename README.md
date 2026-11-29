@@ -59,7 +59,7 @@ fuentes oficiales de [Claude Desktop](https://support.claude.com/en/articles/109
 
 instala o actualiza la extensión local `inexo.mcpb`. después, sube `inexo-plugin.zip` desde **Plugins → Agregar → Subir plugin**. la Skill añade el comando al menú que aparece al escribir `/` en Claude. selecciona **inexo** y envía el mensaje.
 
-- `/inexo` abre el panel local.
+- `/inexo` muestra el panel en el chat de Claude compatible con MCP Apps. si tu sesión de Code solo admite texto, devuelve ahí el mismo resumen de cuotas y planes.
 - `/inexo demo` genera un dossier con agentes simulados.
 - `/inexo prepara una guía de DNS con solo Codex` prepara un dossier real y espera la autorización. Claude propone herramientas de la sesión y, cuando puede buscar en la web, recomienda opciones externas con fuentes y requisitos. las herramientas externas se instalan por separado.
 
@@ -73,7 +73,7 @@ la Skill también está en `.claude/skills` para quienes abran este repositorio.
 
 ## panel de inexo
 
-pide en Claude «abre inexo con team_panel» o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
+pide en Claude «muestra inexo con team_panel» para el panel integrado. para el panel completo en el navegador, usa `team_panel_browser` o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
 
 - **Cuentas** activa proveedores, elige modelos, añade adaptadores y consulta las cuotas disponibles. para iniciar sesión con un proveedor, copia su comando y ejecútalo en tu terminal.
 - **Perfiles** incluye Ahorro, Equilibrado y Revisión a fondo. cada perfil guarda un presupuesto estimado por dossier, los proveedores que quieres usar y la reserva de cuota de Claude. la reserva aplica cuando se conoce la cuota y se comprueba al planificar. para usar otro perfil, nómbralo en tu mensaje a Claude o conviértelo en el predeterminado en el panel.
@@ -84,3 +84,10 @@ pide en Claude «abre inexo con team_panel» o ejecuta `python3 server.py panel`
 ejemplo de petición para un repositorio: «usa inexo con el perfil Equilibrado en /ruta/al/repositorio. comparte solo README.md y src/app.py. propón cambios en ambas partes y espera que apruebe el dossier».
 
 los nuevos adaptadores también pueden devolver `{"status":"operational_unavailable","partial":"trabajo parcial opcional"}` para ceder el turno con el trabajo que ya hayan completado. `{"status":"policy_block"}` detiene el relevo de esa subtarea.
+
+
+### lecturas de cuota
+
+Codex consulta su App Server. para Claude y Antigravity puedes guardar manualmente el porcentaje usado y el reinicio de cada ventana desde el panel integrado. consulta las lecturas en **Ajustes → Uso** de Claude o en `/usage` de las CLI de Claude Code y Antigravity. inexo deja de mostrar una ventana cuando llega su reinicio.
+
+Claude Code también puede proporcionar estas lecturas a inexo a través de su barra de estado. si ya tienes una barra personalizada, puedes añadir a su script un paso que pase el JSON oficial por stdin a `python3 /ruta/al/proyecto/server.py quota-capture`, sin sustituir el resto del script. inexo guarda únicamente la cuota y el momento de la lectura.

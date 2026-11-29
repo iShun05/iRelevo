@@ -284,7 +284,7 @@ function accounts() {
         const reset = window.resets_at_epoch ? " · reinicio " + new Date(window.resets_at_epoch * 1000).toLocaleString("es-ES") : "";
         card.append(el("small", window.bucket + " · " + (100 - window.used_percent) + "% restante" + reset));
       }
-      if (!status.quota?.length) card.append(el("small", "Cuota sin lectura disponible."));
+      if (!status.quota?.length) card.append(el("small", status.quota_hint || "Cuota sin lectura disponible."));
     }
     const enabled = input("", "checkbox");
     enabled.checked = entry.enabled;

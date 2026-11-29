@@ -29,7 +29,7 @@ fi
 mkdir -p "$server_dir"
 cp "$source_dir/launch.sh" "$source_dir/server.py" "$server_dir/"
 mkdir -p "$server_dir/claude_team/panel_assets"
-cp "$source_dir/claude_team/"*.py "$server_dir/claude_team/"
+cp "$source_dir/claude_team/"*.py "$source_dir/claude_team/embedded_panel.html" "$server_dir/claude_team/"
 cp "$source_dir/claude_team/panel_assets/"* "$server_dir/claude_team/panel_assets/"
 
 if claude mcp get inexo >/dev/null 2>&1; then
