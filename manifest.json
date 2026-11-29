@@ -1,0 +1,14 @@
+{
+  "manifest_version": "0.3",
+  "name": "claude-team",
+  "display_name": "Claude Team",
+  "version": "0.1.0",
+  "description": "Reparte tareas entre proveedores con un dossier previo y autorización en macOS.",
+  "author": {"name": "iShun05"},
+  "server": {
+    "type": "binary",
+    "entry_point": "launch.sh",
+    "mcp_config": {"command": "/bin/sh", "args": ["${__dirname}/launch.sh"]}
+  },
+  "compatibility": {"platforms": ["darwin"]}
+}
