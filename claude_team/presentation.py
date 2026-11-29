@@ -111,6 +111,8 @@ def render_dossier(plan):
         "| Subtarea | Proveedor y modelo | Nivel | Depende de | Estado | Tokens est. |",
         "| --- | --- | --- | --- | --- | ---: |",
     ]
+    if plan.get("profile"):
+        lines[5] += f" · perfil {markdown(plan['profile'])}."
     for task in tasks:
         task_name = markdown(task["id"])
         title = task.get("title") or task["prompt"]
@@ -149,12 +151,20 @@ def render_dossier(plan):
         estimate = token_range(totals[provider]) if provider in totals else "—"
         lines.append(f"| {markdown(provider_name(provider))} | {markdown(status['status'])} | "
                      f"{quota} | {estimate} |")
+    if plan.get("max_tokens"):
+        lines.extend(["", f"**Presupuesto estimado.** {format_number(plan.get('charged_tokens', 0))} de "
+                      f"{format_number(plan['max_tokens'])} tokens contabilizados."])
+    if plan.get("project"):
+        lines.extend(["", f"**Repositorio.** {markdown(plan['project']['path'])}",
+                      "archivos autorizados · " + ", ".join(map(markdown, plan["project"]["files"]))])
+    for note in plan.get("notes", []):
+        lines.extend(["", markdown(note)])
     if plan.get("error"):
         lines.extend(["", f"**Motivo de la pausa.** {markdown(plan['error'], 300)}"])
     for task in tasks:
         for attempt in task.get("attempts", []):
             lines.append(f"- {markdown(task['id'])} · {markdown(provider_name(attempt['provider']))} · "
-                         f"{markdown(attempt['error'])}.")
+                         f"{markdown(attempt.get('error', 'Completado'))}.")
         if task.get("error"):
             lines.extend(["", f"**{markdown(task['id'])}.** {markdown(task['error'], 300)}"])
     lines.extend(["", markdown(plan.get("estimate_note", ""),
@@ -183,5 +193,9 @@ def approval_summary(plan):
         max_tokens = sum(task["estimated_tokens"][1] * (1 + len(task.get("substitutes", []))) for task in pending)
         lines.extend(["", "suplentes · " + ", ".join(alternates),
                       f"estimación alta con suplentes · {format_number(max_tokens)} tokens."])
+    if plan.get("max_tokens"):
+        lines.append(f"presupuesto estimado · {format_number(plan['max_tokens'])} tokens.")
+    if plan.get("project"):
+        lines.append("archivos que se enviarán · " + ", ".join(plan["project"]["files"]))
     lines.extend(["", f"dossier · {plan['id']}", "se enviarán las subtareas a los proveedores indicados."])
     return "\n".join(lines)

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "claude-team",
   "display_name": "iAgentRelay",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Split work across AI agents, approve the plan, and hand off tasks when an agent is unavailable.",
   "author": {"name": "iShun05"},
   "server": {

@@ -54,3 +54,17 @@ zip -r claude-team.mcpb manifest.json launch.sh server.py claude_team -x '*/__py
 ```
 
 fuentes oficiales de [Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [Codex App Server](https://learn.chatgpt.com/docs/app-server) y [Antigravity CLI](https://antigravity.google/docs/cli/headless/).
+
+## panel de iAgentRelay
+
+pide en Claude «abre iAgentRelay con team_panel» o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
+
+- **Cuentas** activa proveedores, elige modelos, añade adaptadores y consulta las cuotas disponibles. para iniciar sesión con un proveedor, copia su comando y ejecútalo en tu terminal.
+- **Perfiles** incluye Ahorro, Equilibrado y Revisión a fondo. cada perfil guarda un presupuesto estimado por dossier, los proveedores que quieres usar y la reserva de cuota de Claude. la reserva aplica cuando se conoce la cuota y se comprueba al planificar. para usar otro perfil, nómbralo en tu mensaje a Claude o conviértelo en el predeterminado en el panel.
+- **Actividad** se actualiza mientras el dossier está abierto. muestra asignaciones, dependencias, intentos, resultados y trabajo parcial si el adaptador lo facilita. puedes aprobar un presupuesto nuevo desde allí. los intentos se reservan antes de enviarlos y se contabilizan con consumo reportado o estimación cuando no hay lectura. el proveedor puede devolver un consumo superior al previsto.
+- **Historial** agrupa duración, uso reportado y tus valoraciones desde el panel. el planificador usa el historial relevante para orientar futuras asignaciones.
+- **Repositorios** indica explícitamente la carpeta raíz y los archivos que autorizas a compartir. iAgentRelay usa la versión confirmada en Git y prepara cambios de texto en ramas aisladas. el panel muestra el diff y permite ejecutar un comando de prueba de tu elección en esa rama. integra solo cuando confirmes y la rama principal siga limpia y en el punto de partida.
+
+ejemplo de petición para un repositorio: «usa iAgentRelay con el perfil Equilibrado en /ruta/al/repositorio. comparte solo README.md y src/app.py. propón cambios en ambas partes y espera que apruebe el dossier».
+
+los nuevos adaptadores también pueden devolver `{"status":"operational_unavailable","partial":"trabajo parcial opcional"}` para ceder el turno con el trabajo que ya hayan completado. `{"status":"policy_block"}` detiene el relevo de esa subtarea.

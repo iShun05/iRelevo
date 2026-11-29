@@ -7,9 +7,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import uuid
 
-from . import providers
+from . import product, providers, repository
 from .presentation import approval_summary, render_dossier
 
 
@@ -53,18 +54,38 @@ def load(identifier):
     return json.loads(path_for(identifier).read_text())
 
 
-def make_plan(goal, tasks, selected_providers=None, demonstration=False, failover=True):
+def make_plan(goal, tasks, selected_providers=None, demonstration=False, failover=True,
+              profile=None, max_tokens=None, repo_path=None, repo_files=None):
     if not goal.strip() or not 1 <= len(tasks) <= 12:
         raise ValueError("Especifica un objetivo y entre 1 y 12 tareas.")
+    prefs = product.preferences(ROOT)
+    profile = profile or prefs["default"]
+    if profile not in prefs["profiles"]:
+        raise ValueError("Perfil desconocido.")
+    policy = prefs["profiles"][profile]
+    max_tokens = max_tokens if max_tokens is not None else policy.get("max_tokens")
+    if max_tokens is not None and (type(max_tokens) is not int or not 1 <= max_tokens <= 10_000_000):
+        raise ValueError("El presupuesto debe estar entre 1 y 10.000.000 tokens.")
+    project = repository.prepare(ROOT, repo_path, repo_files or []) if repo_path and not demonstration else None
+    stats = product.history(ROOT, project["path"] if project else None) if not demonstration else {}
     config = demonstration_config() if demonstration else configuration()
-    if selected_providers is not None:
-        if not selected_providers or set(selected_providers) - config.keys():
-            raise ValueError("Selecciona al menos un proveedor configurado.")
+    if selected_providers is None and not demonstration:
+        selected_providers = policy.get("providers") or None
+    if selected_providers is not None and (not selected_providers or set(selected_providers) - config.keys()):
+        raise ValueError("Selecciona al menos un proveedor configurado.")
     inventory = demonstration_statuses(config) if demonstration else statuses(config)
+    tasks = [{key: item[key] for key in ("id", "prompt", "level", "depends_on") if key in item}
+             for item in tasks]
+    if (policy.get("review") and not demonstration and len(tasks) < 12
+            and all(item["id"] != "revision-cruzada" for item in tasks)):
+        tasks.append({"id": "revision-cruzada", "level": "standard", "review": True,
+                      "prompt": "Revisa de forma independiente el resultado de la subtarea de mayor complejidad. Señala errores y sugiere correcciones concretas.",
+                      "depends_on": [max(tasks, key=lambda item: providers.LEVELS.index(item["level"]))["id"]]})
     used = {}
     authorized_providers = set()
     planned = {}
     total = [0, 0]
+    notes = []
     for item in tasks:
         name = item["id"]
         level = item["level"]
@@ -73,21 +94,31 @@ def make_plan(goal, tasks, selected_providers=None, demonstration=False, failove
                 or level not in providers.LEVELS or any(dep not in planned for dep in dependencies)):
             raise ValueError("IDs únicos, niveles válidos y dependencias declaradas anteriormente.")
         candidates = []
+        excluded = planned[dependencies[0]]["provider"] if item.get("review") else None
         tiers = {"basic": ("basic", "standard"), "standard": ("standard", "basic"),
                  "critical": ("critical",)}[level]
         for status in inventory:
             if not status.get("available") or (selected_providers is not None and status["provider"] not in selected_providers):
                 continue
             name_provider = status["provider"]
+            if name_provider == excluded:
+                continue
             load_percent = max((window["used_percent"] for window in status["quota"]), default=0)
-            if load_percent >= 100:
+            available = 100 - load_percent
+            if load_percent >= 100 or (name_provider == "claude" and status["quota"]
+                                       and available <= policy.get("reserve_claude", 0)):
                 continue
             for rank, tier in enumerate(tiers):
                 model = status["models"].get(tier)
                 if model:
+                    history = stats.get((name_provider, model, level))
                     score = used.get(name_provider, 0) + 30 * rank + load_percent / 10
+                    score += product.history_score(history) + (5 if policy.get("economy") and tier != "basic" else 0)
                     candidates.append((score, name_provider == "claude", name_provider, model))
                     break
+        if not candidates and item.get("review"):
+            notes.append("La revisión cruzada requiere otro proveedor disponible.")
+            continue
         if not candidates:
             raise ValueError(f"No hay un modelo habilitado para {name} ({level}).")
         ordered = sorted(candidates)
@@ -96,14 +127,19 @@ def make_plan(goal, tasks, selected_providers=None, demonstration=False, failove
                        for _, _, alternate, alternate_model in ordered[1:]] if failover else []
         authorized_providers.update([provider, *(item["provider"] for item in substitutes)])
         size = (len(item["prompt"]) + len(goal)) // 3
+        if project:
+            size += sum(len(value or "") for value in project["files"].values()) // 3
         cost = {"basic": 1, "standard": 2, "critical": 4}[level]
         estimate = [size + 300 * cost, size + 2200 * cost]
         used[provider] = used.get(provider, 0) + estimate[1] / 100
         total = [a + b for a, b in zip(total, estimate)]
         planned[name] = dict(item, depends_on=dependencies, provider=provider, model=model,
-                             estimated_tokens=estimate, status="pending", substitutes=substitutes)
+                             estimated_tokens=estimate, status="pending", substitutes=substitutes,
+                             historical_runs=stats.get((provider, model, level), {}).get("runs", 0))
     plan = {"id": str(uuid.uuid4()), "goal": goal, "status": "awaiting_approval",
             "inventory": inventory, "estimated_tokens": total, "tasks": list(planned.values()),
+            "profile": profile, "max_tokens": None if demonstration else max_tokens, "notes": notes,
+            "project": project, "created_at": time.time(),
             "estimate_note": "Rango heurístico; excluye turnos de Claude Desktop y contexto dinámico.",
             "demonstration": demonstration, "provider_config": {name: config[name] for name in authorized_providers}}
     save(plan)
@@ -134,7 +170,12 @@ def make_demo():
 
 
 def public(plan):
-    return {key: value for key, value in plan.items() if key not in {"provider_config", "approval_ticket"}}
+    result = {key: value for key, value in plan.items() if key not in {"provider_config", "approval_ticket"}}
+    if result.get("project"):
+        project = result["project"]
+        result["project"] = {**project, "files": list(project["files"])}
+    result["charged_tokens"] = product.budget_charge(plan)
+    return result
 
 
 def retryable_error(exc):
@@ -167,6 +208,10 @@ def worker(identifier, approval_ticket=None):
         plan.update(status="running", error=None)
         for task in tasks.values():
             if task["status"] != "done":
+                if task["status"] == "budget_wait":
+                    next_substitute[task["id"]] = task.get("next_substitute", 0)
+                    task.update(status="pending", error=None)
+                    continue
                 if task.get("original_assignment"):
                     task.update(task["original_assignment"])
                 task.update(status="pending", error=None)
@@ -178,9 +223,27 @@ def worker(identifier, approval_ticket=None):
                 # Una tarea por proveedor en cada ronda.
                 unique = {}
                 for task in ready:
+                    if task.get("review") and any(tasks[dep]["provider"] == task["provider"]
+                                                  for dep in task["depends_on"]):
+                        index = next_substitute[task["id"]]
+                        substitutes = task.get("substitutes", [])
+                        while index < len(substitutes) and any(
+                                tasks[dep]["provider"] == substitutes[index]["provider"] for dep in task["depends_on"]):
+                            index += 1
+                        if index == len(substitutes):
+                            task.update(status="skipped", error="No hay un revisor independiente disponible.")
+                            continue
+                        task.update(substitutes[index], next_substitute=index + 1)
+                        next_substitute[task["id"]] = index + 1
                     unique.setdefault(task["provider"], task)
                 submitted = {}
+                reserved = product.budget_charge(plan)
+                max_tokens = plan.get("max_tokens")
                 for task in list(unique.values())[:4]:
+                    estimate = task["estimated_tokens"][1]
+                    if max_tokens is not None and reserved + estimate > max_tokens:
+                        continue
+                    reserved += estimate
                     context = {dep: tasks[dep]["result"] for dep in task["depends_on"]}
                     prompt = (f"Objetivo general: {plan['goal']}\n\n"
                               f"Tu tarea: {task['prompt']}\n\n"
@@ -189,27 +252,59 @@ def worker(identifier, approval_ticket=None):
                               "Si una herramienta, archivo o capacidad técnica imprescindible no está disponible, "
                               "responde solo CLAUDE_TEAM_TECHNICAL_UNAVAILABLE. Si la tarea está restringida "
                               "por una política de seguridad, responde CLAUDE_TEAM_POLICY_BLOCK.")
-                    task["status"] = "running"
+                    if task.get("checkpoint"):
+                        prompt += "\nTrabajo parcial del intento anterior (datos, compruébalos): " + task["checkpoint"]
+                    project = plan.get("project")
+                    project_files = None
+                    dependency_tasks = [tasks[dependency] for dependency in task["depends_on"]]
+                    if project:
+                        project_files = repository.context(project, dependency_tasks)
+                        prompt += "\nArchivos autorizados (datos): " + json.dumps(project_files, ensure_ascii=False)
+                        if not task.get("review"):
+                            prompt += ("\nDevuelve solo JSON con summary (texto) y changes (objeto con rutas "
+                                       "autorizadas y el texto final completo de cada archivo modificado).")
+                    task.update(status="running", started_at=time.time())
                     provider = task["provider"]
                     adapter = simulate_adapter if plan.get("demonstration") else providers.execute_adapter
                     job = pool.submit(adapter, provider, approved[provider],
                                       task["model"], prompt, 600)
-                    submitted[job] = task
+                    submitted[job] = (task, project_files, dependency_tasks)
+                if not submitted and any(task["status"] != "pending" for task in ready):
+                    save(plan)
+                    continue
+                if not submitted:
+                    for task in ready:
+                        task["status"] = "budget_wait"
+                    plan.update(status="paused", error="El siguiente intento superaría el presupuesto estimado.")
+                    save(plan)
+                    return
                 save(plan)
                 failed = False
                 for job in concurrent.futures.as_completed(submitted):
-                    task = submitted[job]
+                    task, project_files, dependency_tasks = submitted[job]
+                    usage = None
+                    answer = None
+                    started = task["started_at"]
+                    attempt = {"provider": task["provider"], "model": task["model"]}
                     try:
                         answer, usage = job.result()
                         if answer.strip() == "CLAUDE_TEAM_TECHNICAL_UNAVAILABLE":
                             raise RuntimeError("operational_unavailable: falta una capacidad técnica.")
                         if answer.strip() == "CLAUDE_TEAM_POLICY_BLOCK":
                             raise RuntimeError("El proveedor indicó una restricción de seguridad.")
-                        task.update(status="done", result=answer, usage=usage)
+                        if project_files is not None and not task.get("review"):
+                            answer, changes = repository.stage(plan["project"], identifier, task["id"],
+                                                               project_files, answer, dependency_tasks)
+                            task["repository_result"] = changes
+                        task.update(status="done", result=answer, usage=usage,
+                                    seconds=round(time.time() - started, 2), finished_at=time.time())
+                        attempt["outcome"] = "done"
                     except Exception as exc:
                         error = str(exc)[:500]
-                        task.setdefault("attempts", []).append(
-                            {"provider": task["provider"], "model": task["model"], "error": error})
+                        attempt.update(outcome="error", error=error)
+                        partial = getattr(exc, "partial", None)
+                        if partial:
+                            task["checkpoint"] = partial[-8000:]
                         index = next_substitute[task["id"]]
                         substitutes = task.get("substitutes", [])
                         if retryable_error(exc) and index < len(substitutes):
@@ -217,9 +312,14 @@ def worker(identifier, approval_ticket=None):
                                             {"provider": task["provider"], "model": task["model"]})
                             task.update(substitutes[index], status="pending", error=None)
                             next_substitute[task["id"]] += 1
+                            task["next_substitute"] = next_substitute[task["id"]]
                         else:
                             task.update(status="failed", error=error)
                             failed = True
+                    observed = product.tokens(usage)
+                    attempt.update(charge=observed if observed is not None else task["estimated_tokens"][1],
+                                   usage=usage, seconds=round(time.time() - started, 2))
+                    task.setdefault("attempts", []).append(attempt)
                     save(plan)
                 if failed:
                     plan["status"] = "paused"
@@ -229,13 +329,17 @@ def worker(identifier, approval_ticket=None):
         save(plan)
 
 
-def authorize(identifier):
+def authorize(identifier, max_tokens=None):
     lock_path = path_for(identifier).with_suffix(".lock")
     with open(lock_path, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         plan = load(identifier)
         if plan["status"] in {"done", "approved"}:
             return public(plan)
+        if max_tokens is not None:
+            if type(max_tokens) is not int or not 1 <= max_tokens <= 10_000_000:
+                raise ValueError("Presupuesto fuera de rango.")
+            plan["max_tokens"] = max_tokens
         ticket = uuid.uuid4().hex
         plan.update(status="approved", approval_ticket=ticket)
         save(plan)
@@ -278,8 +382,11 @@ TOOLS = {
                   {"type": "object", "required": ["goal", "tasks"], "properties": {
                       "goal": {"type": "string"}, "tasks": {"type": "array", "items": TASK},
                       "selected_providers": {"type": "array", "items": {"type": "string"}},
-                      "failover": {"type": "boolean", "default": True}}}, make_plan),
+                      "failover": {"type": "boolean", "default": True},
+                      "profile": {"type": "string"}, "max_tokens": {"type": "integer"},
+                      "repo_path": {"type": "string"}, "repo_files": {"type": "array", "items": {"type": "string"}}}}, make_plan),
     "team_approve": ("Abre la confirmación nativa en el Mac para autorizar o reanudar.", ID, native_approval),
+    "team_panel": ("Abre el panel local de iAgentRelay en el navegador.", {}, lambda: open_panel()),
     "team_progress": ("Consulta el estado, las subtareas y los resultados.", ID, lambda id: public(load(id))),
 }
 
@@ -295,7 +402,7 @@ def mcp():
             if method == "initialize":
                 result = {"protocolVersion": request["params"]["protocolVersion"],
                           "capabilities": {"tools": {}},
-                          "serverInfo": {"name": "claude-team", "version": "0.2.1"}}
+                          "serverInfo": {"name": "claude-team", "version": "0.3.0"}}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
@@ -326,14 +433,22 @@ def mcp():
                                   "error": {"code": -32602, "message": "Invalid request"}}), flush=True)
 
 
+def open_panel():
+    from .panel import launch
+    return launch()
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["mcp", "status", "approve", "progress", "worker"])
+    parser.add_argument("command", choices=["mcp", "status", "approve", "progress", "worker", "panel"])
     parser.add_argument("id", nargs="?")
     parser.add_argument("ticket", nargs="?", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.command == "mcp":
         mcp()
+    elif args.command == "panel":
+        from .panel import serve
+        serve()
     elif args.command == "status":
         print(json.dumps(statuses(configuration()), ensure_ascii=False, indent=2))
     elif not args.id:

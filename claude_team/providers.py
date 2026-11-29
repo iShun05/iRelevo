@@ -295,6 +295,12 @@ def inspect(name, settings):
     return info
 
 
+class ProviderInterrupted(RuntimeError):
+    def __init__(self, message, partial):
+        super().__init__(message)
+        self.partial = partial
+
+
 def execute(name, model, prompt, timeout):
     binary = executable(name)
     if name == "claude":
@@ -313,14 +319,22 @@ def execute(name, model, prompt, timeout):
                 "--ignore-user-config", "--disable", "shell_tool", "--disable", "apps",
                 "--disable", "hooks", "--disable", "plugins", "--skip-git-repo-check", "--model", model, "-"]
         code, stdout, stderr = run(argv, prompt, timeout)
-        check_process(code, stdout, stderr)
-        events = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-        completed = next((event for event in reversed(events) if event.get("type") == "turn.completed"), None)
-        if completed is None or any(event.get("type") == "turn.failed" for event in events):
-            raise RuntimeError("Codex no cerró el turno correctamente.")
+        events = []
+        for line in stdout.splitlines():
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
         answer = "\n\n".join(event["item"]["text"] for event in events
                               if event.get("type") == "item.completed"
                               and event.get("item", {}).get("type") == "agent_message")
+        try:
+            check_process(code, stdout, stderr)
+        except RuntimeError as exc:
+            raise ProviderInterrupted(str(exc), answer) from exc
+        completed = next((event for event in reversed(events) if event.get("type") == "turn.completed"), None)
+        if completed is None or any(event.get("type") == "turn.failed" for event in events):
+            raise ProviderInterrupted("Codex no cerró el turno correctamente.", answer)
         usage = completed.get("usage")
     else:
         argv = [binary, "--print", "--input-format", "text", "--output-format", "json",
@@ -370,6 +384,11 @@ def execute_adapter(name, settings, model, prompt, timeout):
     code, stdout, stderr = run(adapter_command(settings), json.dumps({"model": model, "prompt": prompt}), timeout)
     check_process(code, stdout, stderr)
     result = json.loads(stdout)
+    if result.get("status") == "operational_unavailable":
+        partial = result.get("partial")
+        raise ProviderInterrupted("operational_unavailable", partial if isinstance(partial, str) else "")
+    if result.get("status") == "policy_block":
+        raise RuntimeError("El proveedor indicó una restricción de seguridad.")
     if not isinstance(result.get("answer"), str) or not result["answer"].strip():
         raise RuntimeError("El adaptador no devolvió una respuesta de texto.")
     return result["answer"], result.get("usage")

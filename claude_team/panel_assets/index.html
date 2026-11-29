@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>iAgentRelay</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside>
+    <a class="brand" href="#dashboard"><span class="symbol" aria-hidden="true">↗</span><strong>iAgentRelay</strong></a>
+    <nav aria-label="Panel">
+      <button data-view="dashboard" aria-current="page">Actividad</button>
+      <button data-view="accounts">Cuentas</button>
+      <button data-view="profiles">Perfiles</button>
+      <button data-view="history">Historial</button>
+    </nav>
+    <p class="local"><i></i> Sesión local</p>
+  </aside>
+  <main>
+    <header><div><h1 id="title">Actividad</h1><p id="subtitle">Dossiers, relevos y resultados de tus agentes.</p></div><button class="primary" id="demo">Probar con simuladores</button></header>
+    <div id="notice" role="status" aria-live="polite" hidden></div>
+    <section id="summary" aria-label="Resumen"></section>
+    <div id="content"></div>
+  </main>
+</body>
+</html>
