@@ -1,6 +1,6 @@
-import concurrent.futures
 import datetime as dt
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -10,6 +10,7 @@ import signal
 import subprocess
 import tempfile
 import threading
+import time
 
 
 NAMES = ("claude", "codex", "antigravity")
@@ -58,7 +59,8 @@ def check_process(code, stdout, stderr):
         combined = (stdout + "\n" + stderr).lower()
         for patterns, message in (
             (("rate limit", "quota", "usage limit", "resource_exhausted"), "cuota o límite alcanzado"),
-            (("not logged", "not authenticated", "login required", "unauthenticated"), "sesión sin autenticar"),
+            (("not logged", "not authenticated", "login required", "unauthenticated",
+              "authentication required", "not signed in"), "sesión sin autenticar"),
             (("model not found", "unsupported model", "does not exist"), "modelo no disponible"),
             (("operation not permitted", "permission denied"), "permisos insuficientes en este entorno"),
         ):
@@ -94,19 +96,25 @@ def codex_catalog(binary):
                 proc.stdin.flush()
 
             try:
-                send("initialize", {"clientInfo": {"name": "claude-team", "version": "0.1.0"},
-                                    "capabilities": {"experimentalApi": True}}, 0)
                 result = {}
+                deadline = time.monotonic() + 8
+                send("initialize", {"clientInfo": {"name": "claude-team", "title": "Claude Team",
+                                                   "version": "0.2.0"},
+                                    "capabilities": {"experimentalApi": True}}, 0)
                 methods = {1: "account", 2: "models", 3: "limits"}
                 while len(result) < len(methods):
-                    message = messages.get(timeout=8)
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    message = messages.get(timeout=remaining)
                     if message is None:
                         break
                     identifier = message.get("id")
                     if identifier == 0:
                         if "error" in message:
                             break
-                        send("initialized", {})
+                        proc.stdin.write('{"method":"initialized"}\n')
+                        proc.stdin.flush()
                         send("account/read", {"refreshToken": False}, 1)
                         send("model/list", {"limit": 100}, 2)
                         send("account/rateLimits/read", {}, 3)
@@ -150,6 +158,68 @@ def codex_models(catalog):
     return {level: model for level, model in chosen.items() if model}
 
 
+def codex_cached_catalog():
+    cache = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "models_cache.json"
+    try:
+        data = json.loads(cache.read_text())
+        fetched_at = dt.datetime.fromisoformat(data["fetched_at"].replace("Z", "+00:00"))
+        age = dt.datetime.now(dt.timezone.utc) - fetched_at
+        if not dt.timedelta(minutes=-5) <= age <= dt.timedelta(days=7):
+            return None, None
+        entries = [
+            {"model": model["slug"], "isDefault": position == 0}
+            for position, model in enumerate(sorted(data["models"], key=lambda model: model["priority"]))
+            if model.get("visibility") == "list" and isinstance(model.get("slug"), str)
+        ]
+        return {"data": entries}, fetched_at.isoformat()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
+
+
+def antigravity_models(output):
+    # `agy models` prints a slug followed by the display name.
+    slugs = re.findall(r"^[ \t]*([a-z0-9][a-z0-9_-]*-[a-z0-9_-]+)[ \t]+\S",
+                       output, re.MULTILINE)
+    hydrogen = [slug for slug in slugs if "-hydrogen" in slug]
+    flash = [slug for slug in slugs if "-flash" in slug]
+    general = hydrogen or flash
+    if not general:
+        return {}
+    return {
+        "basic": next((slug for slug in general if slug.endswith("-low")), general[0]),
+        "standard": next((slug for slug in general if slug.endswith("-medium")), general[0]),
+    }
+
+
+def configured_models(settings):
+    models = settings.get("models", {})
+    if not isinstance(models, dict) or any(
+        tier not in LEVELS or (model is not None and
+                               (not isinstance(model, str) or not model.strip() or model.startswith("-")))
+        for tier, model in models.items()
+    ):
+        raise ValueError("Los modelos deben usar niveles válidos y contener identificadores de texto.")
+    return models
+
+
+def apply_quota_snapshot(info, settings):
+    snapshot = settings.get("quota_snapshot")
+    if info["quota"] or not isinstance(snapshot, dict):
+        return
+    deadline = snapshot.get("valid_until_epoch")
+    if type(deadline) not in (int, float) or not math.isfinite(deadline) or deadline <= time.time():
+        return
+    windows = snapshot.get("windows")
+    if not isinstance(windows, list):
+        return
+    valid = [window for window in windows if isinstance(window, dict)
+             and type(window.get("used_percent")) in (int, float)
+             and 0 <= window["used_percent"] <= 100]
+    if valid:
+        info.update(quota=valid, quota_source="lectura manual vigente",
+                    quota_recorded_at=snapshot.get("recorded_at"))
+
+
 def quota_windows(limits):
     if not limits:
         return []
@@ -174,10 +244,13 @@ def inspect(name, settings):
         binary = executable(name)
         models = DEFAULTS[name].copy()
         if name == "claude":
-            _, stdout, _ = run([binary, "auth", "status", "--json"])
-            if not json.loads(stdout).get("loggedIn"):
-                raise RuntimeError("Claude Code requiere iniciar sesión.")
-            info["auth"] = "Claude Code"
+            code, stdout, stderr = run([binary, "auth", "status", "--json"])
+            auth = json.loads(stdout) if stdout.strip() else {}
+            if not auth.get("loggedIn"):
+                if not auth and code:
+                    check_process(code, stdout, stderr)
+                raise RuntimeError("Claude Code requiere iniciar sesión con claude auth login.")
+            info.update(auth="Claude Code", model_source="alias de Claude Code")
         elif name == "codex":
             code, _, _ = run([binary, "login", "status"])
             if code:
@@ -185,28 +258,38 @@ def inspect(name, settings):
             info["auth"] = "sesión local de Codex"
             try:
                 catalog = codex_catalog(binary)
-                models.update(codex_models(catalog.get("models")))
-                info["quota"] = quota_windows(catalog.get("limits"))
-                if info["quota"]:
-                    info["quota_source"] = "Codex App Server"
             except (OSError, ValueError, RuntimeError):
-                pass
+                catalog = {}
+            models.update(codex_models(catalog.get("models")))
+            info["quota"] = quota_windows(catalog.get("limits"))
+            if info["quota"]:
+                info["quota_source"] = "Codex App Server"
+            if models:
+                info["model_source"] = "Codex App Server"
+            else:
+                cached, fetched_at = codex_cached_catalog()
+                models.update(codex_models(cached))
+                if models:
+                    info.update(model_source="caché local de Codex", model_recorded_at=fetched_at)
         else:
             # El comando de metadatos evita generar una respuesta de un modelo.
             code, stdout, stderr = run([binary, "models"], timeout=12)
             check_process(code, stdout, stderr)
-            info["catalog"] = stdout.strip()[:4000]
+            models.update(antigravity_models(stdout))
+            if models:
+                info["model_source"] = "agy models"
             info["auth"] = "CLI de Antigravity"
-        models.update(settings.get("models", {}))
+        configured = configured_models(settings)
+        if configured:
+            info["model_source"] = "configuración local" if not models else (
+                info["model_source"] + " y configuración local"
+            )
+        models.update(configured)
         info.update(models={key: value for key, value in models.items() if value},
                     available=True, status="disponible")
         if not info["models"]:
             info["status"] = "sin modelo configurado"
-        if info["quota_source"] == "sin datos":
-            snapshot = settings.get("quota_snapshot")
-            if snapshot and snapshot.get("valid_until_epoch", 0) > dt.datetime.now(dt.timezone.utc).timestamp():
-                info.update(quota=snapshot["windows"], quota_source="lectura manual vigente",
-                            quota_recorded_at=snapshot["recorded_at"])
+        apply_quota_snapshot(info, settings)
     except (OSError, ValueError, RuntimeError) as exc:
         info["status"] = str(exc)
     return info
@@ -215,7 +298,7 @@ def inspect(name, settings):
 def execute(name, model, prompt, timeout):
     binary = executable(name)
     if name == "claude":
-        argv = [binary, "--setting-sources", "", "--print", "--output-format", "json", "--model", model,
+        argv = [binary, "--safe-mode", "--setting-sources", "", "--print", "--output-format", "json", "--model", model,
                 "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                 "--no-session-persistence"]
         code, stdout, stderr = run(argv, prompt, timeout)
@@ -227,7 +310,8 @@ def execute(name, model, prompt, timeout):
         usage = response.get("usage")
     elif name == "codex":
         argv = [binary, "-a", "never", "exec", "--json", "--ephemeral", "--sandbox", "read-only",
-                "--skip-git-repo-check", "--model", model, "-"]
+                "--ignore-user-config", "--disable", "shell_tool", "--disable", "apps",
+                "--disable", "hooks", "--disable", "plugins", "--skip-git-repo-check", "--model", model, "-"]
         code, stdout, stderr = run(argv, prompt, timeout)
         check_process(code, stdout, stderr)
         events = [json.loads(line) for line in stdout.splitlines() if line.strip()]
@@ -256,18 +340,34 @@ def execute(name, model, prompt, timeout):
 def inspect_adapter(name, settings):
     if name in NAMES:
         return inspect(name, settings)
-    command = settings.get("command", [])
-    available = bool(command and shutil.which(command[0]))
-    return {"provider": name, "enabled": settings.get("enabled", True),
-            "available": available, "models": settings.get("models", {}),
-            "quota": [], "quota_source": "sin datos",
-            "status": "disponible" if available else "adaptador no encontrado"}
+    info = {"provider": name, "enabled": settings.get("enabled", True),
+            "available": False, "models": {}, "quota": [], "quota_source": "sin datos"}
+    try:
+        adapter_command(settings)
+        models = {tier: model for tier, model in configured_models(settings).items() if model}
+        info.update(available=bool(models), models=models,
+                    status="disponible" if models else "sin modelo configurado",
+                    model_source="configuración local")
+        apply_quota_snapshot(info, settings)
+    except (OSError, ValueError) as exc:
+        info["status"] = str(exc)
+    return info
+
+
+def adapter_command(settings):
+    command = settings.get("command")
+    if not isinstance(command, list) or not command or not all(isinstance(arg, str) for arg in command):
+        raise ValueError("El adaptador requiere command como una lista de argumentos.")
+    binary = shutil.which(os.path.expanduser(command[0]))
+    if not binary:
+        raise ValueError("No se encuentra el ejecutable del adaptador.")
+    return [str(Path(binary).resolve()), *command[1:]]
 
 
 def execute_adapter(name, settings, model, prompt, timeout):
     if name in NAMES:
         return execute(name, model, prompt, timeout)
-    code, stdout, stderr = run(settings["command"], json.dumps({"model": model, "prompt": prompt}), timeout)
+    code, stdout, stderr = run(adapter_command(settings), json.dumps({"model": model, "prompt": prompt}), timeout)
     check_process(code, stdout, stderr)
     result = json.loads(stdout)
     if not isinstance(result.get("answer"), str) or not result["answer"].strip():

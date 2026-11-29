@@ -7,11 +7,12 @@ extensión local de Claude Desktop para preparar, aprobar, ejecutar y retomar un
 1. abre el archivo `claude-team.mcpb` e instala la extensión en Claude Desktop. requiere macOS y Python 3.
 2. conecta tus cuentas en las CLI. usa `claude auth login`, `codex login` y `agy` según los proveedores que quieras utilizar. la sesión de Claude Desktop y la de Claude Code pueden ser distintas.
 3. comprueba la conexión con `python3 server.py status` o pide a Claude que llame a `team_status`.
-4. añade estas instrucciones en **Ajustes → Tu Claude → Instrucciones** si quieres que se apliquen por defecto.
+4. para una prueba inicial, escribe «usa team_demo y enséñame el dossier de prueba». autorízalo desde el Mac y después pide el resultado con team_progress. la simulación no contacta con los proveedores.
+5. añade estas instrucciones en **Ajustes → Tu Claude → Instrucciones** si quieres que se apliquen por defecto.
 
 > ante tareas que me pidas ejecutar, llama primero a team_plan. divide el trabajo en subtareas con entregables y dependencias. reserva critical a las tareas que requieran un modelo de frontera. muestra el dossier con proveedor, modelo, estado de cuota, rango de tokens y dependencias. espera a que yo apruebe. al confirmar, llama a team_approve para que yo autorice en la ventana del mac. consulta team_progress para continuar. si se pausa, muestra el motivo y pide autorización antes de reanudar.
 
-Claude interpreta estas instrucciones. la extensión controla las ejecuciones que pasan por ella. cada dossier recibe un identificador independiente.
+Claude interpreta estas instrucciones. la extensión controla las ejecuciones que pasan por ella. cada dossier recibe un identificador independiente. indica «solo Claude y Codex» u otra combinación al pedir el dossier para elegir los participantes de esa ejecución.
 
 ## proveedores y modelos
 
@@ -34,7 +35,7 @@ el adaptador recibe por stdin un JSON con model y prompt. devuelve por stdout un
 
 ## ejecución y medición
 
-el reparto tiene en cuenta el volumen ya asignado y la presión de cuota disponible. los niveles básico y estándar usan modelos de esos dos niveles. las tareas independientes pueden correr a la vez, con una tarea por proveedor en cada ronda. al fallar una tarea, las que ya arrancaron pueden terminar y guardar su resultado. la siguiente ronda se queda en pausa. vuelve a autorizar el mismo dossier para reintentar las pendientes con los modelos ya aprobados.
+el reparto tiene en cuenta el volumen ya asignado y la presión de cuota disponible. los niveles básico y estándar usan modelos de esos dos niveles. las tareas independientes pueden correr a la vez, con una tarea por proveedor en cada ronda. si falla por cuota, tiempo de espera, desconexión o capacidad técnica declarada, la tarea pasa al siguiente suplente aprobado en el dossier. el dossier muestra el orden y la estimación incluyendo los intentos adicionales. si se agotan los suplentes o se encuentra una restricción de seguridad, se guardan los resultados y se pausa la siguiente ronda. vuelve a autorizar el mismo dossier para reintentar las pendientes con los modelos ya aprobados.
 
 Codex informa ventanas de cuota cuando App Server las devuelve. para Claude y Antigravity puedes guardar una lectura manual vigente en el proveedor con quota_snapshot, recorded_at, valid_until_epoch y windows (lista de objetos con used_percent). cuando el proveedor no entrega cuota se muestra sin datos. usage guarda las métricas que devuelve cada ejecución, si están disponibles. el rango previo es orientativo y excluye el turno de planificación de Claude Desktop. el reparto reduce la carga de una cuenta individual. el contexto adicional puede subir el total de tokens.
 
