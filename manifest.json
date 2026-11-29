@@ -1,7 +1,7 @@
 {
   "manifest_version": "0.3",
   "name": "claude-team",
-  "display_name": "Claude Team",
+  "display_name": "iRelevo",
   "version": "0.2.0",
   "description": "Reparte tareas entre proveedores con un dossier previo y autorización en macOS.",
   "author": {"name": "iShun05"},

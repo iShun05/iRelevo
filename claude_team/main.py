@@ -125,7 +125,7 @@ def simulate_adapter(name, settings, model, prompt, timeout):
 
 
 def make_demo():
-    return make_plan("Prueba local de Claude Team", [
+    return make_plan("Prueba local de iRelevo", [
         {"id": "resumen", "level": "basic", "prompt": "Preparar un resumen de ejemplo."},
         {"id": "revision", "level": "basic", "prompt": "Preparar una revisión de ejemplo."},
         {"id": "cierre", "level": "basic", "prompt": "Combinar ambos resultados.",
@@ -256,7 +256,7 @@ def native_approval(identifier):
     if plan.get("demonstration"):
         summary = "PRUEBA LOCAL · sin cuentas de IA\n\n" + summary
     script = """on run argv
-    display dialog (item 1 of argv) with title "Claude Team" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
+    display dialog (item 1 of argv) with title "iRelevo" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
     end run"""
     result = subprocess.run(["/usr/bin/osascript", "-e", script, summary],
                             capture_output=True, text=True, timeout=45)
