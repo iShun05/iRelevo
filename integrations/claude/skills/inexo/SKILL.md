@@ -1,1 +1,0 @@
-../../../../.claude/skills/inexo/SKILL.md

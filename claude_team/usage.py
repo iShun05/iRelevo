@@ -7,7 +7,7 @@ from .product import write_json
 
 WINDOWS = {"five_hour": ("5 horas", 300), "seven_day": ("Semanal", 10080)}
 HINTS = {
-    "claude": "Consulta Ajustes → Uso o /usage en Claude Code. inexo también admite las lecturas de la barra de estado de Claude Code.",
+    "claude": "Consulta Ajustes → Uso o /usage en Claude Code. iRelevo también admite las lecturas de la barra de estado de Claude Code.",
     "codex": "El servidor local de Codex no devolvió sus ventanas de cuota en esta consulta.",
     "antigravity": "Abre /usage en la interfaz de Antigravity y registra cada ventana que quieras consultar aquí.",
 }

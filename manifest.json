@@ -1,15 +1,32 @@
 {
   "manifest_version": "0.3",
-  "name": "claude-team",
-  "display_name": "inexo",
-  "version": "0.3.5",
+  "name": "irelevo",
+  "display_name": "iRelevo",
+  "version": "0.4.0",
   "icon": "icon.png",
-  "description": "Split work across AI agents, approve the plan, and hand off tasks when an agent is unavailable.",
-  "author": {"name": "iShun05"},
+  "description": "Reparte una tarea entre varias IA, aprueba el plan y retómalo si una deja de estar disponible.",
+  "author": {
+    "name": "iShun05"
+  },
   "server": {
     "type": "binary",
     "entry_point": "launch.sh",
-    "mcp_config": {"command": "/bin/sh", "args": ["${__dirname}/launch.sh"]}
+    "mcp_config": {
+      "command": "/bin/sh",
+      "args": [
+        "${__dirname}/launch.sh"
+      ]
+    }
   },
-  "compatibility": {"platforms": ["darwin"]}
+  "compatibility": {
+    "platforms": [
+      "darwin"
+    ]
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iShun05/iRelevo"
+  },
+  "homepage": "https://www.instagram.com/_shun._05/"
 }

@@ -190,7 +190,7 @@ def simulate_adapter(name, settings, model, prompt, timeout):
 
 
 def make_demo():
-    return make_plan("Prueba local de inexo", [
+    return make_plan("Prueba local de iRelevo", [
         {"id": "resumen", "level": "basic", "prompt": "Preparar un resumen de ejemplo."},
         {"id": "revision", "level": "basic", "prompt": "Preparar una revisión de ejemplo."},
         {"id": "cierre", "level": "basic", "prompt": "Combinar ambos resultados.",
@@ -389,7 +389,7 @@ def native_approval(identifier):
     if plan.get("demonstration"):
         summary = "PRUEBA LOCAL · sin cuentas de IA\n\n" + summary
     script = """on run argv
-    display dialog (item 1 of argv) with title "inexo" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
+    display dialog (item 1 of argv) with title "iRelevo" buttons {"Cancelar", "Autorizar"} default button "Cancelar" cancel button "Cancelar" giving up after 40
     end run"""
     result = subprocess.run(["/usr/bin/osascript", "-e", script, summary],
                             capture_output=True, text=True, timeout=45)
@@ -420,9 +420,9 @@ TOOLS = {
                       "profile": {"type": "string"}, "max_tokens": {"type": "integer"}, "tooling": TOOLING,
                       "repo_path": {"type": "string"}, "repo_files": {"type": "array", "items": {"type": "string"}}}}, make_plan),
     "team_approve": ("Abre la confirmación nativa en el Mac para autorizar o reanudar.", ID, native_approval),
-    "team_panel": ("Muestra el panel de inexo dentro de Claude o sus datos en el chat.", {}, lambda: panel_data()),
-    "team_panel_browser": ("Abre el panel completo de inexo en el navegador cuando se solicita.", {}, lambda: open_panel()),
-    "team_panel_refresh": ("Actualiza el panel de inexo.", {"type": "object", "properties": {
+    "team_panel": ("Muestra el panel de iRelevo dentro de Claude o sus datos en el chat.", {}, lambda: panel_data()),
+    "team_panel_browser": ("Abre el panel completo de iRelevo en el navegador cuando se solicita.", {}, lambda: open_panel()),
+    "team_panel_refresh": ("Actualiza el panel de iRelevo.", {"type": "object", "properties": {
         "accounts": {"type": "boolean"}}}, lambda accounts=True: panel_data(accounts)),
     "team_panel_detail": ("Lee un dossier desde el panel.", ID, lambda id: public(load(id))),
     "team_panel_demo": ("Prepara una prueba local desde el panel.", {}, make_demo),
@@ -464,14 +464,14 @@ def mcp():
             if method == "initialize":
                 result = {"protocolVersion": request["params"]["protocolVersion"],
                           "capabilities": {"tools": {}, "resources": {}},
-                          "serverInfo": {"name": "claude-team", "version": "0.3.5"}}
+                          "serverInfo": {"name": "irelevo", "version": "0.4.0"}}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
                 result = {"tools": [list_tool(name, description, schema)
                                     for name, (description, schema, _) in TOOLS.items()]}
             elif method == "resources/list":
-                result = {"resources": [{"uri": embedded.URI, "name": "Panel de inexo", "mimeType": embedded.MIME}]}
+                result = {"resources": [{"uri": embedded.URI, "name": "Panel de iRelevo", "mimeType": embedded.MIME}]}
             elif method == "resources/read" and request["params"]["uri"] == embedded.URI:
                 result = {"contents": [embedded.resource()]}
             elif method == "tools/call":
@@ -521,7 +521,7 @@ def main():
     elif args.command == "quota-capture":
         payload = json.load(sys.stdin)
         usage.capture_claude(ROOT, payload)
-        print("inexo")
+        print("iRelevo")
     elif args.command == "status":
         print(json.dumps(statuses(configuration()), ensure_ascii=False, indent=2))
     elif not args.id:

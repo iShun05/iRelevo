@@ -110,7 +110,7 @@ function quickStart() {
   card.append(el("p", "Puedes probar el flujo sin conectar ninguna IA."));
   const steps = el("ol", null, "guide");
   for (const [title, description] of [
-    ["Pide una tarea", "En Claude Desktop, escribe /inexo y añade lo que quieres hacer."],
+    ["Pide una tarea", "En Claude Desktop, escribe /irelevo y añade lo que quieres hacer."],
     ["Revisa la propuesta", "Mira el reparto entre IAs, los pasos y las herramientas sugeridas."],
     ["Da el visto bueno", "Autoriza cuando estés conforme. El avance y los resultados aparecerán aquí."]
   ]) {

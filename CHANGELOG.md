@@ -1,4 +1,18 @@
-# Historial de inexo
+# Historial de iRelevo
+
+## 0.4.0 — 2026-11-30
+
+**Cambiado**
+
+- **Nombre.** La herramienta pasa a llamarse **iRelevo**: extensión, paneles, comando `/irelevo` y MCP `irelevo`. Los datos siguen en `~/Library/Application Support/Claude Team`. La extensión antigua «inexo» se puede desinstalar.
+
+**Añadido**
+
+- Código abierto con licencia MIT, logo e imagen de ejemplo.
+
+**Archivos y pruebas**
+
+- Todo el proyecto. macOS: pruebas automáticas y panel local capturado con la demo. Sin probar dentro de Claude Desktop.
 
 ## 0.3.5 — 2026-11-30
 

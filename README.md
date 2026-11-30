@@ -1,12 +1,15 @@
-# inexo
+<p align="center"><img src="assets/logo.svg" width="128" alt="Logo de iRelevo"></p>
+<h1 align="center">iRelevo</h1>
+<p align="center">Split the work. Keep it moving.</p>
+<p align="center">[iNexo](https://github.com/iShun05/Nexo) · [iNexoTTY](https://github.com/iShun05/iNexoTTY) · **iRelevo**</p>
+<p align="center"><img src="docs/captura.png" width="900" alt="iRelevo con datos de ejemplo"></p>
+**Versión actual:** 0.4.0 · extensión local de Claude Desktop para macOS (Python 3)
 
-> Split the work. Keep it moving.
-
-extensión local de Claude Desktop para preparar, aprobar, ejecutar y retomar un reparto de trabajo entre varias IAs.
+Prepara, aprueba, ejecuta y retoma el reparto de una tarea entre varias IA. Descarga `irelevo.mcpb` desde la [última versión](https://github.com/iShun05/iRelevo/releases/latest).
 
 ## instalación
 
-1. abre el archivo `inexo.mcpb` e instala la extensión en Claude Desktop. requiere macOS y Python 3.
+1. abre el archivo `irelevo.mcpb` e instala la extensión en Claude Desktop. requiere macOS y Python 3.
 2. conecta tus cuentas en las CLI. usa `claude auth login`, `codex login` y `agy` según los proveedores que quieras utilizar. la sesión de Claude Desktop y la de Claude Code pueden ser distintas.
 3. comprueba la conexión con `python3 server.py status` o pide a Claude que llame a `team_status`.
 4. para una prueba inicial, escribe «usa team_demo y enséñame el dossier de prueba». autorízalo desde el Mac y después pide el resultado con team_progress. la simulación no contacta con los proveedores.
@@ -50,48 +53,51 @@ python3 server.py status
 python3 server.py progress ID
 python3 server.py approve ID
 python3 -m unittest discover
-zip -r ../inexo.mcpb manifest.json icon.png launch.sh server.py claude_team -x '*/__pycache__/*'
+zip -r ../irelevo.mcpb manifest.json icon.png LICENSE launch.sh server.py claude_team -x '*/__pycache__/*'
 ```
 
 fuentes oficiales de [Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [Codex App Server](https://learn.chatgpt.com/docs/app-server) y [Antigravity CLI](https://antigravity.google/docs/cli/headless/).
 
-## comando /inexo en Claude Desktop
+## comando /irelevo en Claude Desktop
 
-instala o actualiza la extensión local `inexo.mcpb`. después, sube `inexo-plugin.zip` desde **Plugins → Agregar → Subir plugin**. la Skill añade el comando al menú que aparece al escribir `/` en Claude. selecciona **inexo** y envía el mensaje.
+instala o actualiza la extensión local `irelevo.mcpb`. después, sube `irelevo-plugin.zip` desde **Plugins → Agregar → Subir plugin**. la Skill añade el comando al menú que aparece al escribir `/` en Claude. selecciona **iRelevo** y envía el mensaje.
 
-- `/inexo` muestra el panel en el chat de Claude compatible con MCP Apps. si tu sesión de Code solo admite texto, devuelve ahí el mismo resumen de cuotas y planes.
-- `/inexo demo` genera un dossier con agentes simulados.
-- `/inexo prepara una guía de DNS con solo Codex` prepara un dossier real y espera la autorización. Claude propone herramientas de la sesión y, cuando puede buscar en la web, recomienda opciones externas con fuentes y requisitos. las herramientas externas se instalan por separado.
+- `/irelevo` muestra el panel en el chat de Claude compatible con MCP Apps. si tu sesión de Code solo admite texto, devuelve ahí el mismo resumen de cuotas y planes.
+- `/irelevo demo` genera un dossier con agentes simulados.
+- `/irelevo prepara una guía de DNS con solo Codex` prepara un dossier real y espera la autorización. Claude propone herramientas de la sesión y, cuando puede buscar en la web, recomienda opciones externas con fuentes y requisitos. las herramientas externas se instalan por separado.
 
-## comando /inexo en Claude Code
+## comando /irelevo en Claude Code
 
 si usas la pestaña **Code** de Claude Desktop o Claude Code en terminal, ejecuta
 `./install-claude-code.sh` desde el repositorio. instala la Skill personal y registra el MCP
-para todas tus carpetas de trabajo. si Code ya puede usar el conector inexo, ejecuta `./install-claude-code.sh --skill-only` para añadir únicamente el comando. abre una sesión nueva, selecciona una carpeta y escribe
-`/inexo`. el plugin de la sección anterior sirve para el chat normal de Claude.
+para todas tus carpetas de trabajo. si Code ya puede usar el conector iRelevo, ejecuta `./install-claude-code.sh --skill-only` para añadir únicamente el comando. abre una sesión nueva, selecciona una carpeta y escribe
+`/irelevo`. el plugin de la sección anterior sirve para el chat normal de Claude.
 la Skill también está en `.claude/skills` para quienes abran este repositorio.
 
-## panel de inexo
+## panel de iRelevo
 
-pide en Claude «muestra inexo con team_panel» para el panel integrado. para el panel completo en el navegador, usa `team_panel_browser` o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
+pide en Claude «muestra iRelevo con team_panel» para el panel integrado. para el panel completo en el navegador, usa `team_panel_browser` o ejecuta `python3 server.py panel` desde el proyecto. la pantalla se sirve en el Mac y cada sesión tiene su propio enlace de acceso. en actividad, pulsa **Probar con simuladores** para crear tu primer dossier.
 
 - **Cuentas** activa proveedores, elige modelos, añade adaptadores y consulta las cuotas disponibles. para iniciar sesión con un proveedor, copia su comando y ejecútalo en tu terminal.
 - **Perfiles** incluye Ahorro, Equilibrado y Revisión a fondo. cada perfil guarda un presupuesto estimado por dossier, los proveedores que quieres usar y la reserva de cuota de Claude. la reserva aplica cuando se conoce la cuota y se comprueba al planificar. para usar otro perfil, nómbralo en tu mensaje a Claude o conviértelo en el predeterminado en el panel.
 - **Actividad** se actualiza mientras el dossier está abierto. muestra asignaciones, dependencias, intentos, resultados y trabajo parcial si el adaptador lo facilita. puedes aprobar un presupuesto nuevo desde allí. los intentos se reservan antes de enviarlos y se contabilizan con consumo reportado o estimación cuando no hay lectura. el proveedor puede devolver un consumo superior al previsto.
 - **Historial** agrupa duración, uso reportado y tus valoraciones desde el panel. el planificador usa el historial relevante para orientar futuras asignaciones.
-- **Repositorios** indica explícitamente la carpeta raíz y los archivos que autorizas a compartir. inexo usa la versión confirmada en Git y prepara cambios de texto en ramas aisladas. el panel muestra el diff y permite ejecutar un comando de prueba de tu elección en esa rama. integra solo cuando confirmes y la rama principal siga limpia y en el punto de partida.
+- **Repositorios** indica explícitamente la carpeta raíz y los archivos que autorizas a compartir. iRelevo usa la versión confirmada en Git y prepara cambios de texto en ramas aisladas. el panel muestra el diff y permite ejecutar un comando de prueba de tu elección en esa rama. integra solo cuando confirmes y la rama principal siga limpia y en el punto de partida.
 
-ejemplo de petición para un repositorio: «usa inexo con el perfil Equilibrado en /ruta/al/repositorio. comparte solo README.md y src/app.py. propón cambios en ambas partes y espera que apruebe el dossier».
+ejemplo de petición para un repositorio: «usa iRelevo con el perfil Equilibrado en /ruta/al/repositorio. comparte solo README.md y src/app.py. propón cambios en ambas partes y espera que apruebe el dossier».
 
 los nuevos adaptadores también pueden devolver `{"status":"operational_unavailable","partial":"trabajo parcial opcional"}` para ceder el turno con el trabajo que ya hayan completado. `{"status":"policy_block"}` detiene el relevo de esa subtarea.
 
 
 ### lecturas de cuota
 
-Codex consulta su App Server. para Claude y Antigravity puedes guardar manualmente el porcentaje usado y el reinicio de cada ventana desde el panel integrado. consulta las lecturas en **Ajustes → Uso** de Claude o en `/usage` de las CLI de Claude Code y Antigravity. inexo deja de mostrar una ventana cuando llega su reinicio.
+Codex consulta su App Server. para Claude y Antigravity puedes guardar manualmente el porcentaje usado y el reinicio de cada ventana desde el panel integrado. consulta las lecturas en **Ajustes → Uso** de Claude o en `/usage` de las CLI de Claude Code y Antigravity. iRelevo deja de mostrar una ventana cuando llega su reinicio.
 
-Claude Code también puede proporcionar estas lecturas a inexo a través de su barra de estado. si ya tienes una barra personalizada, puedes añadir a su script un paso que pase el JSON oficial por stdin a `python3 /ruta/al/proyecto/server.py quota-capture`, sin sustituir el resto del script. inexo guarda únicamente la cuota y el momento de la lectura.
+Claude Code también puede proporcionar estas lecturas a iRelevo a través de su barra de estado. si ya tienes una barra personalizada, puedes añadir a su script un paso que pase el JSON oficial por stdin a `python3 /ruta/al/proyecto/server.py quota-capture`, sin sustituir el resto del script. iRelevo guarda únicamente la cuota y el momento de la lectura.
+
+## Licencia
+Código abierto con licencia [MIT](LICENSE).
 
 ## contacto
 
-[Instagram](https://www.instagram.com/_shun._05/) · versión 0.3.5
+[Instagram](https://www.instagram.com/_shun._05/) · versión 0.4.0

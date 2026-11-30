@@ -4,12 +4,12 @@ from pathlib import Path
 from .presentation import markdown
 
 
-URI = "ui://inexo/panel.html"
+URI = "ui://irelevo/panel.html"
 MIME = "text/html;profile=mcp-app"
 
 
 def resource():
-    return {"uri": URI, "name": "Panel de inexo", "mimeType": MIME,
+    return {"uri": URI, "name": "Panel de iRelevo", "mimeType": MIME,
             "text": Path(__file__).with_name("embedded_panel.html").read_text(encoding="utf-8")}
 
 
@@ -20,7 +20,7 @@ def data(team, refresh=True):
 
 
 def fallback(data):
-    lines = ["## inexo", "", "| cuenta | estado | cuota |", "| --- | --- | --- |"]
+    lines = ["## iRelevo", "", "| cuenta | estado | cuota |", "| --- | --- | --- |"]
     for row in data["accounts"]:
         windows = row.get("quota", [])
         quota = "; ".join(f"{window['bucket']}: {window['used_percent']}% usado"
