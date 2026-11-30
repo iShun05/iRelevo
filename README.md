@@ -94,4 +94,4 @@ Claude Code también puede proporcionar estas lecturas a inexo a través de su b
 
 ## contacto
 
-[Instagram](https://www.instagram.com/_shun._05/) · versión 0.3.3
+[Instagram](https://www.instagram.com/_shun._05/) · versión 0.3.4

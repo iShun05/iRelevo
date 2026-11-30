@@ -1,5 +1,15 @@
 # Historial de inexo
 
+## 0.3.4 — 2026-11-30
+
+**Cambiado**
+
+- **Diseño iNexo en los dos paneles.** Superficie negra sobre un marco oscuro, relleno en lugar de cajas, radios redondeados y un solo acento verde. El panel integrado conserva el tema claro y oscuro de Claude. El resaltado se retira en 100 ms y se desactiva si el sistema pide menos movimiento.
+
+**Archivos y pruebas**
+
+- `claude_team/embedded_panel.html`, `claude_team/panel_assets/style.css`. macOS: pruebas automáticas y revisión de ambos paneles en navegador (el integrado, con datos de ejemplo). Sin probar dentro de Claude Desktop.
+
 ## 0.3.3 — 2026-11-30
 
 **Añadido**
