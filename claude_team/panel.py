@@ -15,7 +15,8 @@ from . import product, providers, repository
 ASSETS = Path(__file__).with_name("panel_assets")
 FILES = {"/": ("index.html", "text/html; charset=utf-8"),
          "/style.css": ("style.css", "text/css; charset=utf-8"),
-         "/app.js": ("app.js", "text/javascript; charset=utf-8")}
+         "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+         "/logo.png": ("logo.png", "image/png")}
 
 
 def settings_changes(team, value):

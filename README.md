@@ -50,7 +50,7 @@ python3 server.py status
 python3 server.py progress ID
 python3 server.py approve ID
 python3 -m unittest discover
-zip -r claude-team.mcpb manifest.json launch.sh server.py claude_team -x '*/__pycache__/*'
+zip -r ../inexo.mcpb manifest.json icon.png launch.sh server.py claude_team -x '*/__pycache__/*'
 ```
 
 fuentes oficiales de [Claude Desktop](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop), [Codex App Server](https://learn.chatgpt.com/docs/app-server) y [Antigravity CLI](https://antigravity.google/docs/cli/headless/).
@@ -91,3 +91,7 @@ los nuevos adaptadores también pueden devolver `{"status":"operational_unavaila
 Codex consulta su App Server. para Claude y Antigravity puedes guardar manualmente el porcentaje usado y el reinicio de cada ventana desde el panel integrado. consulta las lecturas en **Ajustes → Uso** de Claude o en `/usage` de las CLI de Claude Code y Antigravity. inexo deja de mostrar una ventana cuando llega su reinicio.
 
 Claude Code también puede proporcionar estas lecturas a inexo a través de su barra de estado. si ya tienes una barra personalizada, puedes añadir a su script un paso que pase el JSON oficial por stdin a `python3 /ruta/al/proyecto/server.py quota-capture`, sin sustituir el resto del script. inexo guarda únicamente la cuota y el momento de la lectura.
+
+## contacto
+
+[Instagram](https://www.instagram.com/_shun._05/) · versión 0.3.3

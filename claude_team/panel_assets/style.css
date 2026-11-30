@@ -8,7 +8,7 @@
 body { margin: 0; background: var(--bg); color: var(--text); display: grid; grid-template-columns: 215px minmax(0, 1fr); min-height: 100vh; }
 aside { border-right: 1px solid var(--line); padding: 25px 18px; display: flex; flex-direction: column; background: #15161d; }
 .brand { color: var(--text); text-decoration: none; display: flex; align-items: center; gap: 10px; margin: 0 0 42px 3px; font-size: 17px; letter-spacing: -.04em; }
-.symbol { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 10px; color: #211738; background: var(--accent); font-size: 25px; }
+.symbol { width: 33px; height: 33px; }
 nav { display: grid; gap: 7px; }
 button, input, textarea, select { font: inherit; }
 button { background: var(--raised); border: 1px solid var(--line); color: var(--text); border-radius: 9px; padding: 9px 13px; cursor: pointer; font-size: 13px; font-weight: 600; }
