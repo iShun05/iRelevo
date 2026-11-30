@@ -464,7 +464,7 @@ def mcp():
             if method == "initialize":
                 result = {"protocolVersion": request["params"]["protocolVersion"],
                           "capabilities": {"tools": {}, "resources": {}},
-                          "serverInfo": {"name": "claude-team", "version": "0.3.4"}}
+                          "serverInfo": {"name": "claude-team", "version": "0.3.5"}}
             elif method == "ping":
                 result = {}
             elif method == "tools/list":

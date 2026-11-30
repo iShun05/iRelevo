@@ -1,5 +1,15 @@
 # Historial de inexo
 
+## 0.3.5 — 2026-11-30
+
+**Cambiado**
+
+- **Logo nuevo.** Familia «Pliegue» en matriz de puntos, en el icono de la extensión y en ambos paneles.
+
+**Archivos y pruebas**
+
+- `icon.png`, `claude_team/`, `assets/logo.svg`. macOS: pruebas automáticas. Sin probar dentro de Claude Desktop.
+
 ## 0.3.4 — 2026-11-30
 
 **Cambiado**
